@@ -27,14 +27,16 @@ Tkinter for the desktop interface, Requests for HTTP, Nominatim for place search
 
 ## Methodology
 
-The app strips the entered text and sends it as a search query to Nominatim. It takes the first result’s latitude and longitude, requests current weather from Open-Meteo, and maps the response’s weather code to a readable description.
+The app strips the entered text and sends it as a search query to Nominatim. For repeated normalized city names it reuses cached results. It takes the first result’s latitude and longitude, requests current weather from Open-Meteo, and maps the response’s weather code to a readable description.
 
 ## Architecture and workflow
 
 ```mermaid
 flowchart TD
-    A["Enter a city in Tkinter"] --> B["Query Nominatim with the application User-Agent"]
-    B --> C["Read coordinates from the first result"]
+    A["Enter a city in Tkinter"] --> X["Check the session cache"]
+    X --> B["Rate-limited query to the configured provider on a cache miss"]
+    X --> C["Read cached coordinates on a cache hit"]
+    B --> C
     B --> D["Show a location error if lookup fails"]
     C --> E["Request current conditions from Open-Meteo"]
     E --> F["Read temperature and map the weather code"]
@@ -47,6 +49,8 @@ flowchart TD
 | File | Purpose |
 |---|---|
 | [`geoweather2.0.ipynb`](geoweather2.0.ipynb) | Tkinter interface and provider request logic. |
+| [`geocoding.py`](geocoding.py) | Configurable geocoding client with pacing and caching. |
+| [`tests/`](tests/) | Mocked geocoding checks. |
 | [`requirements.txt`](requirements.txt) | Direct Python dependencies and Jupyter tooling. |
 | [`.gitignore`](.gitignore) | Excludes local data, credentials, and generated artifacts. |
 
@@ -63,11 +67,28 @@ Dependency versions are unpinned. Runtime compatibility has yet to be verified.
 
 ## Usage
 
+Set `GEOWEATHER_GEOCODING_URL` to the HTTPS search endpoint of a Nominatim-compatible provider you are authorized to use. The app has no default geocoder. Replace the illustrative URL below before starting Jupyter.
+
 ```powershell
+$env:GEOWEATHER_GEOCODING_URL = "https://geocoder.example.invalid/search"
 .\.venv\Scripts\python.exe -m jupyter notebook geoweather2.0.ipynb
 ```
 
-Run the main cell using a Python installation with Tkinter and a desktop session. Enter a city name and select **Get Weather**. Internet access is needed. The separate coordinate regex is unused, so entering coordinates does not bypass Nominatim.
+Run the main cell from a desktop session with Tkinter. Enter a city name and select **Get Weather**. Change the environment setting and restart Jupyter to switch providers without changing the code. Use city names only. Do not send private addresses or confidential text to a public geocoding service.
+
+### Geocoding limits
+
+The app sends requests only after a user selects **Get Weather**. It uses an application-specific User-Agent without a personal contact address, serializes requests, spaces uncached request starts by at least one second, and caches repeated city searches for the running session. OpenStreetMap attribution appears in the window. The configured endpoint must accept Nominatim-style JSON search.
+
+The public OpenStreetMap Nominatim limit applies across **all instances of an application**. This desktop limiter is local to one running instance. For a distributed app, use an authorized provider or a shared geocoding service with application-wide throttling and caching before enabling live city lookup. These local safeguards do not establish provider-policy compliance for a deployment. [Official Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/)
+
+### Lightweight verification
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+The tests mock geocoding requests and the pacing clock. They do not contact any live service.
 
 ## Dataset and inputs
 
@@ -80,12 +101,10 @@ This application has no historical model metrics. Its GUI and live provider resp
 ## Known limitations
 
 - The first geocoding match is used, which can be ambiguous for places with the same name.
-- Requests run synchronously, and the code does not set timeouts or enforce Nominatim’s request limit.
-- The public Nominatim service requires an identifying User-Agent or Referer, attribution, and a maximum of one request per second. Review the policy before distributing or automating city lookups. [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/)
+- Requests run synchronously. The in-memory cache is cleared when the session ends, and the configured provider can impose additional limits.
 
 ## Future improvements
 
-- Display provider attribution in the GUI and add caching, throttling, and timeouts.
 - Move requests off the UI thread and offer disambiguation or a direct coordinate entry mode.
 
 ## Acknowledgements and attribution
