@@ -1,0 +1,32 @@
+# Environments and notebook state
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Local data, credentials and files
+data/
+.env
+.env.*
+*.key
+*.pem
+credentials*
+secrets*
+*.csv
+*.tsv
+*.parquet
+*.zip
+*.7z
+*.tar.gz
+*.pkl
+*.joblib
+*.pt
+*.pth
+*.h5
+*.keras
+*.onnx
+*.ckpt
+outputs/
+~$*
